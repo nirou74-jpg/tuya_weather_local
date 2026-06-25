@@ -27,7 +27,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "number", "button"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -92,10 +92,21 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
         """
         Parse les DPS bruts en données exploitables.
         Retourne un dict structuré par slot (0=station, 1-9=sous-capteurs).
+        Les clés DPS peuvent être int ou string selon la version tinytuya.
         """
+        # Normalise toutes les clés en int pour uniformité
+        dps_int = {}
+        for k, v in dps.items():
+            try:
+                dps_int[int(k)] = v
+            except (ValueError, TypeError):
+                pass
+
+        _LOGGER.debug("DPS normalisés: %s", dps_int)
+
         # Offsets température et humidité (string "v0,v1,...,v9")
-        raw_ot = dps.get(DPS_OFFSET_TEMP, "0,0,0,0,0,0,0,0,0,0")
-        raw_oh = dps.get(DPS_OFFSET_HUM,  "0,0,0,0,0,0,0,0,0,0")
+        raw_ot = dps_int.get(DPS_OFFSET_TEMP, "0,0,0,0,0,0,0,0,0,0")
+        raw_oh = dps_int.get(DPS_OFFSET_HUM,  "0,0,0,0,0,0,0,0,0,0")
         try:
             offsets_temp = [int(x) for x in str(raw_ot).split(",")]
         except Exception:
@@ -106,14 +117,14 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
             offsets_hum = [0] * 10
 
         # Slots actifs (string "111000000")
-        raw_active = str(dps.get(DPS_ACTIVE_SLOTS, "000000000"))
+        raw_active = str(dps_int.get(DPS_ACTIVE_SLOTS, "000000000"))
         active = [c == "1" for c in raw_active.ljust(9, "0")]
 
         result = {}
 
         # Station principale (slot 0)
-        raw_t = dps.get(DPS_TEMP_STATION, -5000)
-        raw_h = dps.get(DPS_HUM_STATION, -1)
+        raw_t = dps_int.get(DPS_TEMP_STATION, -5000)
+        raw_h = dps_int.get(DPS_HUM_STATION, -1)
         if raw_t != -5000:
             ot = offsets_temp[0] / 10.0 if len(offsets_temp) > 0 else 0
             oh = offsets_hum[0] if len(offsets_hum) > 0 else 0
@@ -129,8 +140,8 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
         for slot, (dps_t, dps_h) in DPS_SUB.items():
             if not active[slot - 1]:
                 continue
-            raw_t = dps.get(dps_t, -5000)
-            raw_h = dps.get(dps_h, -1)
+            raw_t = dps_int.get(dps_t, -5000)
+            raw_h = dps_int.get(dps_h, -1)
             if raw_t == -5000:
                 continue
             ot = offsets_temp[slot] / 10.0 if len(offsets_temp) > slot else 0
@@ -145,3 +156,71 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
 
         _LOGGER.debug("Station météo parsed: %s", result)
         return result
+
+    async def async_send_calibration(
+        self, slot: int, offset_temp: float, offset_hum: float
+    ) -> None:
+        """
+        Enregistre les offsets de calibration pour un slot donné.
+        Lit le status actuel, modifie la position du slot, envoie, attend 2s, relit.
+        slot 0 = station, 1-9 = sous-capteurs.
+        """
+        import asyncio
+
+        def _send():
+            d = tinytuya.Device(self._device_id, self._ip, self._key)
+            d.set_version(self._version)
+            d.set_socketTimeout(5)
+
+            # Lit le status actuel
+            status = d.status()
+            if not status or "dps" not in status:
+                raise Exception(f"Lecture status échouée: {status}")
+            dps = status["dps"]
+
+            # Normalise les clés
+            dps_int = {}
+            for k, v in dps.items():
+                try:
+                    dps_int[int(k)] = v
+                except Exception:
+                    pass
+
+            # Parse les offsets actuels
+            raw_ot = str(dps_int.get(DPS_OFFSET_TEMP, "0,0,0,0,0,0,0,0,0,0"))
+            raw_oh = str(dps_int.get(DPS_OFFSET_HUM,  "0,0,0,0,0,0,0,0,0,0"))
+            try:
+                offsets_t = [int(x) for x in raw_ot.split(",")]
+            except Exception:
+                offsets_t = [0] * 10
+            try:
+                offsets_h = [int(x) for x in raw_oh.split(",")]
+            except Exception:
+                offsets_h = [0] * 10
+
+            # Met à jour le slot concerné
+            # offset_temp en 1/10°C, offset_hum en %
+            if len(offsets_t) > slot:
+                offsets_t[slot] = int(round(offset_temp * 10))
+            if len(offsets_h) > slot:
+                offsets_h[slot] = int(round(offset_hum))
+
+            new_ot = ",".join(str(x) for x in offsets_t)
+            new_oh = ",".join(str(x) for x in offsets_h)
+
+            # Envoie les deux DPS
+            payload = d.generate_payload(
+                tinytuya.CONTROL,
+                {
+                    str(DPS_OFFSET_TEMP): new_ot,
+                    str(DPS_OFFSET_HUM):  new_oh,
+                },
+            )
+            result = d.send(payload)
+            _LOGGER.debug("Calibration envoyée slot %d: temp=%s hum=%s → %s",
+                          slot, new_ot, new_oh, result)
+            return result
+
+        await self.hass.async_add_executor_job(_send)
+        await asyncio.sleep(2)
+        await self.async_request_refresh()
