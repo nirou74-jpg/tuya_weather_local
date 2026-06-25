@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Station météo Tuya Local",
+        "description": "Configuration de la station météo via tinytuya (local)",
+        "data": {
+          "device_id": "Device ID (Tuya)",
+          "ip_address": "Adresse IP locale",
+          "local_key": "Clé locale (local_key)",
+          "protocol_version": "Version du protocole"
+        }
+      }
+    },
+    "error": {
+      "device_id_required": "Le Device ID est requis",
+      "ip_required": "L'adresse IP est requise",
+      "local_key_required": "La clé locale est requise"
+    },
+    "abort": {
+      "already_configured": "Cet appareil est déjà configuré"
+    }
+  }
+}
