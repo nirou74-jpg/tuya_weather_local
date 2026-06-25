@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -64,7 +64,6 @@ def _device_info(entry: ConfigEntry, slot: int, slot_name: str) -> DeviceInfo:
         name=slot_name,
         manufacturer="Tuya",
         model="Station météo WS06-T1-3S" if slot == 0 else "Capteur déporté",
-        via_device=(DOMAIN, entry.entry_id) if slot > 0 else None,
     )
 
 
@@ -130,13 +129,13 @@ class WeatherOffsetTempSensor(WeatherBaseSensor):
     _attr_device_class  = SensorDeviceClass.TEMPERATURE
     _attr_state_class   = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_entity_registry_enabled_default = False  # masqué par défaut
-    _attr_entity_category = "diagnostic"
+    _attr_entity_registry_enabled_default = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, entry, slot, slot_name):
         super().__init__(coordinator, entry, slot, slot_name)
-        self._attr_unique_id  = f"{DOMAIN}_{entry.entry_id}_{slot}_offset_temp"
-        self._attr_name       = f"Offset température"
+        self._attr_unique_id   = f"{DOMAIN}_{entry.entry_id}_{slot}_offset_temp"
+        self._attr_name        = "Offset température"
         self._attr_device_info = _device_info(entry, slot, slot_name)
 
     @property
@@ -150,13 +149,13 @@ class WeatherOffsetHumSensor(WeatherBaseSensor):
     _attr_device_class  = SensorDeviceClass.HUMIDITY
     _attr_state_class   = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
-    _attr_entity_registry_enabled_default = False  # masqué par défaut
-    _attr_entity_category = "diagnostic"
+    _attr_entity_registry_enabled_default = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, entry, slot, slot_name):
         super().__init__(coordinator, entry, slot, slot_name)
-        self._attr_unique_id  = f"{DOMAIN}_{entry.entry_id}_{slot}_offset_hum"
-        self._attr_name       = f"Offset humidité"
+        self._attr_unique_id   = f"{DOMAIN}_{entry.entry_id}_{slot}_offset_hum"
+        self._attr_name        = "Offset humidité"
         self._attr_device_info = _device_info(entry, slot, slot_name)
 
     @property

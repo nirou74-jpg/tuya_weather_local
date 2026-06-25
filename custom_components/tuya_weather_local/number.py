@@ -66,9 +66,7 @@ class OffsetTempNumber(CoordinatorEntity, NumberEntity, RestoreEntity):
 
     @property
     def native_value(self) -> float:
-        # Affiche l'offset actuellement appliqué (lu depuis le coordinator)
-        slot_data = (self.coordinator.data or {}).get(self._slot, {})
-        return slot_data.get("offset_temp", self._value)
+        return self._value
 
     async def async_set_native_value(self, value: float) -> None:
         self._value = value
@@ -106,8 +104,7 @@ class OffsetHumNumber(CoordinatorEntity, NumberEntity, RestoreEntity):
 
     @property
     def native_value(self) -> float:
-        slot_data = (self.coordinator.data or {}).get(self._slot, {})
-        return slot_data.get("offset_hum", self._value)
+        return self._value
 
     async def async_set_native_value(self, value: float) -> None:
         self._value = value

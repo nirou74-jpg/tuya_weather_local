@@ -130,8 +130,8 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
             oh = offsets_hum[0] if len(offsets_hum) > 0 else 0
             result[0] = {
                 "active":      True,
-                "temp":        round(raw_t / 10.0 + ot, 1),
-                "hum":         raw_h + oh if raw_h >= 0 else None,
+                "temp":        round(raw_t / 10.0, 1),  # offset déjà appliqué par le device
+                "hum":         raw_h if raw_h >= 0 else None,
                 "offset_temp": ot,
                 "offset_hum":  oh,
             }
@@ -148,8 +148,8 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
             oh = offsets_hum[slot] if len(offsets_hum) > slot else 0
             result[slot] = {
                 "active":      True,
-                "temp":        round(raw_t / 10.0 + ot, 1),
-                "hum":         raw_h + oh if raw_h >= 0 else None,
+                "temp":        round(raw_t / 10.0, 1),  # offset déjà appliqué par le device
+                "hum":         raw_h if raw_h >= 0 else None,
                 "offset_temp": ot,
                 "offset_hum":  oh,
             }
@@ -208,18 +208,11 @@ class TuyaWeatherCoordinator(DataUpdateCoordinator):
             new_ot = ",".join(str(x) for x in offsets_t)
             new_oh = ",".join(str(x) for x in offsets_h)
 
-            # Envoie les deux DPS
-            payload = d.generate_payload(
-                tinytuya.CONTROL,
-                {
-                    str(DPS_OFFSET_TEMP): new_ot,
-                    str(DPS_OFFSET_HUM):  new_oh,
-                },
-            )
-            result = d.send(payload)
-            _LOGGER.debug("Calibration envoyée slot %d: temp=%s hum=%s → %s",
-                          slot, new_ot, new_oh, result)
-            return result
+            # Envoie les deux DPS (nowait=False pour attendre la confirmation)
+            d.set_value(DPS_OFFSET_TEMP, new_ot, nowait=False)
+            d.set_value(DPS_OFFSET_HUM,  new_oh, nowait=False)
+            _LOGGER.debug("Calibration envoyée slot %d: temp=%s hum=%s",
+                          slot, new_ot, new_oh)
 
         await self.hass.async_add_executor_job(_send)
         await asyncio.sleep(2)

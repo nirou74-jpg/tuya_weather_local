@@ -1,7 +1,7 @@
 {
   "domain": "tuya_weather_local",
   "name": "Tuya Weather Local (Station météo)",
-  "version": "1.0.2",
+  "version": "1.0.8",
   "config_flow": true,
   "documentation": "https://github.com/nirou74-jpg/tuya_weather_local",
   "issue_tracker": "https://github.com/nirou74-jpg/tuya_weather_local/issues",
